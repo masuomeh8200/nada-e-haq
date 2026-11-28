@@ -1,0 +1,32 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          unzip -q NadaEHaq.zip -d work
+          if [ -f azan.mp3 ]; then mkdir -p work/NadaEHaq/app/src/main/res/raw; cp azan.mp3 work/NadaEHaq/app/src/main/res/raw/azan.mp3; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
+      - name: Build debug APK
+        working-directory: work/NadaEHaq
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NadaEHaq-APK
+          path: work/NadaEHaq/app/build/outputs/apk/debug/*.apk
