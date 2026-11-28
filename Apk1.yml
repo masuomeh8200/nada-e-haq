@@ -1,0 +1,71 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find and unzip project
+        run: |
+          echo "Files in repository:"
+          ls -la
+          mkdir -p work
+          n=0
+          for z in *.zip *.ZIP; do
+            [ -f "$z" ] || continue
+            n=$((n+1))
+            echo "Unzipping: $z"
+            unzip -q -o "$z" -d "work/outer$n" || true
+          done
+          if [ "$n" -eq 0 ]; then
+            echo "ERROR: No .zip file found in the repository main page."
+            exit 1
+          fi
+          m=0
+          while IFS= read -r z; do
+            m=$((m+1))
+            echo "Unzipping inner: $z"
+            unzip -q -o "$z" -d "work/inner$m" || true
+          done < <(find work -type f -iname "*.zip")
+          BEST=""
+          BS=0
+          while IFS= read -r s; do
+            d=$(dirname "$s")
+            sz=$(stat -c %s "$d/app/src/main/assets/www/index.html" 2>/dev/null || echo 0)
+            if [ "$sz" -gt "$BS" ]; then
+              BS=$sz
+              BEST="$d"
+            fi
+          done < <(find work -type f -name settings.gradle.kts)
+          if [ -z "$BEST" ]; then
+            echo "ERROR: Project (settings.gradle.kts) not found inside any zip."
+            find work -maxdepth 4
+            exit 1
+          fi
+          echo "Project folder: $BEST"
+          echo "PROJECT_DIR=$BEST" >> "$GITHUB_ENV"
+          if [ -f azan.mp3 ]; then
+            mkdir -p "$BEST/app/src/main/res/raw"
+            cp azan.mp3 "$BEST/app/src/main/res/raw/azan.mp3"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NadaEHaq-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
