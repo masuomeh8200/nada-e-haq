@@ -1,0 +1,51 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find and unzip project
+        run: |
+          echo "Files in repository:"
+          ls -la
+          Z=$(ls *.zip 2>/dev/null | head -n 1)
+          if [ -z "$Z" ]; then
+            echo "ERROR: No .zip file found. Upload NadaEHaq.zip to the main page of the repository (not inside a folder)."
+            exit 1
+          fi
+          echo "Using zip: $Z"
+          mkdir -p work
+          unzip -q "$Z" -d work
+          S=$(find work -maxdepth 3 -name settings.gradle.kts | head -n 1)
+          if [ -z "$S" ]; then
+            echo "ERROR: settings.gradle.kts not found inside the zip."
+            find work -maxdepth 3
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$S")" >> "$GITHUB_ENV"
+          if [ -f azan.mp3 ]; then
+            mkdir -p "$(dirname "$S")/app/src/main/res/raw"
+            cp azan.mp3 "$(dirname "$S")/app/src/main/res/raw/azan.mp3"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NadaEHaq-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
