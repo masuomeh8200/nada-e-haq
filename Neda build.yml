@@ -1,0 +1,1307 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Android project
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/NadaEHaq"
+          mkdir -p "$P/app/src/main/assets/www" "$P/app/src/main/res/values" "$P/app/src/main/res/drawable" "$P/app/src/main/res/mipmap-anydpi-v26" "$P/app/src/main/java/com/hashem/nadaehaq"
+          cat > "$P/settings.gradle.kts" <<'NADA_EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "NadaEHaq"
+          include(":app")
+          NADA_EOF
+          cat > "$P/build.gradle.kts" <<'NADA_EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          NADA_EOF
+          cat > "$P/gradle.properties" <<'NADA_EOF'
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          NADA_EOF
+          cat > "$P/app/build.gradle.kts" <<'NADA_EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.hashem.nadaehaq"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.hashem.nadaehaq"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+                  versionName = "1.0.0"
+              }
+
+              signingConfigs {
+                  create("release") {
+                      val path = System.getenv("KEYSTORE_PATH")
+                      if (path != null) {
+                          storeFile = file(path)
+                          storePassword = System.getenv("STORE_PASSWORD")
+                          keyAlias = System.getenv("KEY_ALIAS")
+                          keyPassword = System.getenv("KEY_PASSWORD")
+                      }
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                      if (System.getenv("KEYSTORE_PATH") != null) {
+                          signingConfig = signingConfigs.getByName("release")
+                      }
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              lint {
+                  abortOnError = false
+                  checkReleaseBuilds = false
+              }
+          }
+          NADA_EOF
+          cat > "$P/app/proguard-rules.pro" <<'NADA_EOF'
+          # no rules needed (minify disabled)
+          NADA_EOF
+          cat > "$P/app/src/main/AndroidManifest.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/AppTheme">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout|layoutDirection|locale"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".AdhanService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
+                  <receiver android:name=".PrayerReceiver" android:exported="false" />
+                  <receiver android:name=".AlarmReceiver" android:exported="false" />
+                  <receiver android:name=".AlarmActionReceiver" android:exported="false" />
+                  <receiver android:name=".BootReceiver" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      </intent-filter>
+                  </receiver>
+              </application>
+          </manifest>
+          NADA_EOF
+          cat > "$P/app/src/main/res/values/strings.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">ندای حق</string>
+          </resources>
+          NADA_EOF
+          cat > "$P/app/src/main/res/values/colors.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_bg">#000000</color>
+          </resources>
+          NADA_EOF
+          cat > "$P/app/src/main/res/values/themes.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:statusBarColor">@android:color/black</item>
+                  <item name="android:navigationBarColor">@android:color/black</item>
+              </style>
+          </resources>
+          NADA_EOF
+          cat > "$P/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          NADA_EOF
+          cat > "$P/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          NADA_EOF
+          cat > "$P/app/src/main/res/drawable/ic_launcher_foreground.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#D4AF37" android:pathData="M54.0,24.0 L60.7,37.8 L75.2,32.8 L70.2,47.3 L84.0,54.0 L70.2,60.7 L75.2,75.2 L60.7,70.2 L54.0,84.0 L47.3,70.2 L32.8,75.2 L37.8,60.7 L24.0,54.0 L37.8,47.3 L32.8,32.8 L47.3,37.8 Z" />
+              <path android:fillColor="#0A0804" android:pathData="M40.5,54 a13.5,13.5 0 1,0 27,0 a13.5,13.5 0 1,0 -27,0 Z" />
+              <path android:fillColor="#F3D98B" android:pathData="M64.8,59.3 L64.4,60.0 L64.0,60.6 L63.5,61.3 L63.1,61.9 L62.5,62.4 L62.0,63.0 L61.4,63.5 L60.7,63.9 L60.1,64.3 L59.4,64.7 L58.7,65.0 L58.0,65.3 L57.2,65.6 L56.5,65.7 L55.7,65.9 L55.0,66.0 L54.2,66.0 L53.4,66.0 L52.6,65.9 L51.9,65.8 L51.1,65.6 L50.4,65.4 L49.6,65.2 L48.9,64.9 L48.2,64.5 L47.6,64.1 L46.9,63.7 L46.3,63.2 L45.7,62.7 L45.2,62.2 L44.7,61.6 L44.2,61.0 L43.8,60.3 L43.4,59.6 L43.1,58.9 L42.8,58.2 L42.5,57.5 L42.3,56.7 L42.2,56.0 L42.1,55.2 L42.0,54.4 L42.0,53.7 L42.1,52.9 L42.1,52.1 L42.3,51.4 L42.5,50.6 L42.7,49.9 L43.0,49.2 L43.4,48.5 L43.7,47.8 L44.2,47.1 L44.6,46.5 L45.1,45.9 L45.7,45.4 L46.2,44.8 L46.8,44.4 L47.5,43.9 L48.1,43.5 L48.8,43.2 L49.5,42.9 L50.3,42.6 L51.0,42.4 L51.8,42.2 L52.5,42.1 L53.3,42.0 L54.1,42.0 L54.9,42.0 L54.9,42.2 L54.3,42.4 L53.7,42.7 L53.1,43.1 L52.6,43.4 L52.1,43.8 L51.6,44.2 L51.2,44.7 L50.7,45.2 L50.3,45.7 L50.0,46.2 L49.7,46.8 L49.4,47.4 L49.1,48.0 L48.9,48.6 L48.8,49.2 L48.6,49.8 L48.6,50.5 L48.5,51.1 L48.5,51.8 L48.5,52.4 L48.6,53.1 L48.7,53.7 L48.9,54.3 L49.1,54.9 L49.4,55.5 L49.6,56.1 L49.9,56.7 L50.3,57.2 L50.7,57.7 L51.1,58.2 L51.6,58.7 L52.0,59.1 L52.5,59.5 L53.1,59.9 L53.6,60.2 L54.2,60.5 L54.8,60.8 L55.4,61.0 L56.0,61.2 L56.6,61.3 L57.3,61.4 L57.9,61.5 L58.6,61.5 L59.2,61.5 L59.9,61.4 L60.5,61.3 L61.1,61.2 L61.7,61.0 L62.3,60.7 L62.9,60.5 L63.5,60.2 L64.0,59.8 L64.6,59.4 Z" />
+          </vector>
+          NADA_EOF
+          cat > "$P/app/src/main/res/drawable/ic_stat.xml" <<'NADA_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:pathData="M19.8,13.9 L19.6,14.6 L19.3,15.2 L19.0,15.8 L18.7,16.4 L18.3,17.0 L17.8,17.5 L17.3,18.0 L16.8,18.4 L16.2,18.8 L15.6,19.1 L15.0,19.4 L14.4,19.6 L13.7,19.8 L13.0,19.9 L12.4,20.0 L11.7,20.0 L11.0,19.9 L10.3,19.8 L9.7,19.7 L9.0,19.4 L8.4,19.1 L7.8,18.8 L7.2,18.4 L6.7,18.0 L6.2,17.5 L5.8,17.0 L5.4,16.5 L5.0,15.9 L4.7,15.3 L4.4,14.6 L4.2,14.0 L4.1,13.3 L4.0,12.6 L4.0,11.9 L4.0,11.2 L4.1,10.6 L4.3,9.9 L4.5,9.3 L4.7,8.6 L5.1,8.0 L5.4,7.4 L5.8,6.9 L6.3,6.4 L6.8,5.9 L7.3,5.5 L7.9,5.1 L8.5,4.8 L9.1,4.5 L9.8,4.3 L10.5,4.1 L11.1,4.0 L11.3,4.1 L10.9,4.5 L10.5,4.9 L10.1,5.3 L9.7,5.7 L9.4,6.2 L9.2,6.7 L8.9,7.2 L8.8,7.7 L8.6,8.2 L8.5,8.8 L8.5,9.3 L8.5,9.9 L8.6,10.4 L8.7,11.0 L8.8,11.5 L9.0,12.0 L9.3,12.5 L9.5,13.0 L9.9,13.5 L10.2,13.9 L10.6,14.3 L11.0,14.6 L11.5,15.0 L12.0,15.2 L12.5,15.5 L13.0,15.7 L13.5,15.8 L14.1,15.9 L14.6,16.0 L15.2,16.0 L15.7,16.0 L16.3,15.9 L16.8,15.7 L17.4,15.6 L17.9,15.3 L18.3,15.1 L18.8,14.8 L19.2,14.4 L19.7,14.0 Z" />
+          </vector>
+          NADA_EOF
+          cat > "$P/app/src/main/java/com/hashem/nadaehaq/MainActivity.kt" <<'NADA_EOF'
+          package com.hashem.nadaehaq
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.app.AlarmManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.hardware.GeomagneticField
+          import android.hardware.Sensor
+          import android.hardware.SensorEvent
+          import android.hardware.SensorEventListener
+          import android.hardware.SensorManager
+          import android.location.Location
+          import android.location.LocationListener
+          import android.location.LocationManager
+          import android.net.Uri
+          import android.provider.Settings
+          import android.speech.tts.TextToSpeech
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Looper
+          import android.os.PowerManager
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+          import android.view.WindowInsets
+          import android.view.WindowManager
+          import android.webkit.JavascriptInterface
+          import android.webkit.ValueCallback
+          import android.webkit.WebChromeClient
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.FrameLayout
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.util.Locale
+          import java.io.File
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.security.MessageDigest
+          import kotlin.concurrent.thread
+
+          class MainActivity : Activity() {
+
+              private lateinit var web: WebView
+              private var pendingLoc = false
+              private var compassOn = false
+              private var declination = 0f
+              private var lastSent = 0L
+              private var fileCb: ValueCallback<Array<Uri>>? = null
+              private var tts: TextToSpeech? = null
+              private var ttsReady = false
+
+              private val sensors: SensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+
+              private val compassListener = object : SensorEventListener {
+                  override fun onSensorChanged(e: SensorEvent) {
+                      val t = System.currentTimeMillis()
+                      if (t - lastSent < 60) return
+                      lastSent = t
+                      val r = FloatArray(9)
+                      SensorManager.getRotationMatrixFromVector(r, e.values)
+                      val o = FloatArray(3)
+                      SensorManager.getOrientation(r, o)
+                      var d = Math.toDegrees(o[0].toDouble()).toFloat() + declination
+                      d = ((d % 360f) + 360f) % 360f
+                      web.evaluateJavascript("window.onHeading&&window.onHeading($d)", null)
+                  }
+
+                  override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val root = FrameLayout(this)
+                  root.setBackgroundColor(Color.BLACK)
+                  web = WebView(this)
+                  web.setBackgroundColor(Color.BLACK)
+                  root.addView(web, FrameLayout.LayoutParams(-1, -1))
+                  setContentView(root)
+                  root.setOnApplyWindowInsetsListener { v, ins ->
+                      val tb = insetsTopBottom(ins)
+                      v.setPadding(0, tb.first, 0, tb.second)
+                      ins
+                  }
+
+                  val s = web.settings
+                  s.javaScriptEnabled = true
+                  s.domStorageEnabled = true
+                  s.allowFileAccess = true
+                  s.mediaPlaybackRequiresUserGesture = false
+                  s.setSupportZoom(false)
+                  web.addJavascriptInterface(Bridge(), "Android")
+                  web.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                          val u = request.url
+                          if (u.scheme == "file") return false
+                          try {
+                              startActivity(Intent(Intent.ACTION_VIEW, u))
+                          } catch (e: Exception) {
+                          }
+                          return true
+                      }
+                  }
+                  web.webChromeClient = object : WebChromeClient() {
+                      override fun onShowFileChooser(
+                          view: WebView?,
+                          cb: ValueCallback<Array<Uri>>?,
+                          params: WebChromeClient.FileChooserParams?
+                      ): Boolean {
+                          if (cb == null) return false
+                          fileCb?.onReceiveValue(null)
+                          fileCb = cb
+                          val i = Intent(Intent.ACTION_GET_CONTENT)
+                          i.addCategory(Intent.CATEGORY_OPENABLE)
+                          i.type = "image/*"
+                          return try {
+                              startActivityForResult(Intent.createChooser(i, "انتخاب تصویر"), 21)
+                              true
+                          } catch (e: Exception) {
+                              fileCb = null
+                              false
+                          }
+                      }
+                  }
+                  web.loadUrl("file:///android_asset/www/index.html")
+
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 12)
+                  }
+              }
+
+              @Deprecated("Deprecated in Java")
+              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+                  super.onActivityResult(requestCode, resultCode, data)
+                  if (requestCode == 21) {
+                      val u = data?.data
+                      val r: Array<Uri>? = if (resultCode == RESULT_OK && u != null) arrayOf(u) else null
+                      fileCb?.onReceiveValue(r)
+                      fileCb = null
+                  }
+              }
+
+              @Suppress("DEPRECATION")
+              private fun insetsTopBottom(ins: WindowInsets): Pair<Int, Int> {
+                  return if (Build.VERSION.SDK_INT >= 30) {
+                      val i = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                      Pair(i.top, i.bottom)
+                  } else {
+                      Pair(ins.systemWindowInsetTop, ins.systemWindowInsetBottom)
+                  }
+              }
+
+              @Deprecated("Deprecated in Java")
+              override fun onBackPressed() {
+                  web.evaluateJavascript("(window.nBack&&window.nBack())?1:0") { r ->
+                      if (r != "1") finish()
+                  }
+              }
+
+              private fun speakText(t: String, lang: String) {
+                  val go = {
+                      try {
+                          tts?.language = Locale.forLanguageTag(lang)
+                          tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "u")
+                      } catch (e: Exception) {
+                      }
+                  }
+                  if (tts == null) {
+                      tts = TextToSpeech(this) { st ->
+                          ttsReady = st == TextToSpeech.SUCCESS
+                          if (ttsReady) go()
+                      }
+                  } else if (ttsReady) {
+                      go()
+                  }
+              }
+
+              override fun onDestroy() {
+                  try {
+                      tts?.shutdown()
+                  } catch (e: Exception) {
+                  }
+                  super.onDestroy()
+              }
+
+              override fun onPause() {
+                  super.onPause()
+                  sensors.unregisterListener(compassListener)
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  if (compassOn) registerCompass()
+              }
+
+              private fun registerCompass() {
+                  val s = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+                  if (s == null) {
+                      js("window.onNoSensor&&window.onNoSensor()")
+                      return
+                  }
+                  sensors.registerListener(compassListener, s, SensorManager.SENSOR_DELAY_GAME)
+              }
+
+              private fun js(code: String) {
+                  runOnUiThread { web.evaluateJavascript(code, null) }
+              }
+
+              private fun sha(s: String): String =
+                  MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+              private fun deliver(l: Location) {
+                  declination = GeomagneticField(
+                      l.latitude.toFloat(), l.longitude.toFloat(), l.altitude.toFloat(), System.currentTimeMillis()
+                  ).declination
+                  js("window.__loc&&window.__loc(true," + l.latitude + "," + l.longitude + ")")
+              }
+
+              @Suppress("DEPRECATION")
+              private fun locate() {
+                  if (Build.VERSION.SDK_INT >= 23 &&
+                      checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      pendingLoc = true
+                      requestPermissions(
+                          arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 11
+                      )
+                      return
+                  }
+                  val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                  var best: Location? = null
+                  for (p in lm.getProviders(true)) {
+                      val l = try {
+                          lm.getLastKnownLocation(p)
+                      } catch (e: SecurityException) {
+                          null
+                      }
+                      if (l != null && (best == null || l.accuracy < best.accuracy)) best = l
+                  }
+                  if (best != null) {
+                      deliver(best)
+                      return
+                  }
+                  val prov = when {
+                      lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                      lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                      else -> null
+                  }
+                  if (prov == null) {
+                      js("window.__loc&&window.__loc(false,0,0)")
+                      return
+                  }
+                  try {
+                      lm.requestSingleUpdate(prov, object : LocationListener {
+                          override fun onLocationChanged(l: Location) {
+                              deliver(l)
+                          }
+
+                          override fun onStatusChanged(p: String?, st: Int, ex: Bundle?) {}
+                          override fun onProviderEnabled(p: String) {}
+                          override fun onProviderDisabled(p: String) {}
+                      }, Looper.getMainLooper())
+                  } catch (e: Exception) {
+                      js("window.__loc&&window.__loc(false,0,0)")
+                  }
+              }
+
+              override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == 11 && pendingLoc) {
+                      pendingLoc = false
+                      if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                          locate()
+                      } else {
+                          js("window.__loc&&window.__loc(false,0,0)")
+                      }
+                  }
+              }
+
+              inner class Bridge {
+                  @JavascriptInterface
+                  fun openUrl(u: String) {
+                      runOnUiThread {
+                          try {
+                              startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @Suppress("DEPRECATION")
+                  @JavascriptInterface
+                  fun vibrate(ms: Int) {
+                      try {
+                          val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                          v.vibrate(VibrationEffect.createOneShot(ms.toLong(), VibrationEffect.DEFAULT_AMPLITUDE))
+                      } catch (e: Exception) {
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun keepScreen(on: Boolean) {
+                      runOnUiThread {
+                          if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                          else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun setStatus(title: String, body: String, on: Boolean) {
+                      Notifier.status(applicationContext, title, body, on)
+                  }
+
+                  @JavascriptInterface
+                  fun scheduleAlarms(json: String) {
+                      Alarms.schedule(applicationContext, json)
+                  }
+
+                  @JavascriptInterface
+                  fun requestLocation(cb: String) {
+                      runOnUiThread { locate() }
+                  }
+
+                  @JavascriptInterface
+                  fun setLocation(lat: Double, lon: Double) {
+                      declination = GeomagneticField(lat.toFloat(), lon.toFloat(), 0f, System.currentTimeMillis()).declination
+                  }
+
+                  @JavascriptInterface
+                  fun startCompass() {
+                      runOnUiThread {
+                          compassOn = true
+                          registerCompass()
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun stopCompass() {
+                      runOnUiThread {
+                          compassOn = false
+                          sensors.unregisterListener(compassListener)
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun httpGet(id: String, url: String, cacheFirst: Boolean) {
+                      thread {
+                          val dir = File(filesDir, "hc")
+                          dir.mkdirs()
+                          val f = File(dir, sha(url))
+                          fun reply(ok: Boolean, t: String) {
+                              js("window.__nf(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(t) + ")")
+                          }
+                          if (cacheFirst && f.exists()) {
+                              reply(true, f.readText())
+                              return@thread
+                          }
+                          try {
+                              val cn = URL(url).openConnection() as HttpURLConnection
+                              cn.connectTimeout = 15000
+                              cn.readTimeout = 25000
+                              cn.instanceFollowRedirects = true
+                              cn.setRequestProperty("User-Agent", "NadaEHaq/1.0 (Android)")
+                              if (cn.responseCode !in 200..299) throw Exception("HTTP " + cn.responseCode)
+                              val t = cn.inputStream.bufferedReader().use { it.readText() }
+                              f.writeText(t)
+                              reply(true, t)
+                          } catch (e: Exception) {
+                              if (f.exists()) reply(true, f.readText()) else reply(false, e.message ?: "error")
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun download(idJson: String, url: String, name: String) {
+                      thread {
+                          try {
+                              val dir = File(filesDir, "media")
+                              dir.mkdirs()
+                              val out = File(dir, name)
+                              if (!out.exists()) {
+                                  val tmp = File(dir, "$name.part")
+                                  val cn = URL(url).openConnection() as HttpURLConnection
+                                  cn.connectTimeout = 15000
+                                  cn.readTimeout = 60000
+                                  if (cn.responseCode !in 200..299) throw Exception("HTTP " + cn.responseCode)
+                                  cn.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                                  tmp.renameTo(out)
+                              }
+                              js("window.__dl(" + idJson + ",true," + JSONObject.quote(out.absolutePath) + ")")
+                          } catch (e: Exception) {
+                              js("window.__dl(" + idJson + ",false,'')")
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun listAdhans(): String {
+                      val a = JSONArray()
+                      for (n in listOf("azan", "azan1", "azan2", "azan3", "azan4", "azan5", "azan6", "azan7", "azan8", "azan9")) {
+                          if (resources.getIdentifier(n, "raw", packageName) != 0) a.put(n)
+                      }
+                      return a.toString()
+                  }
+
+                  @JavascriptInterface
+                  fun previewAdhan(snd: String) {
+                      runOnUiThread {
+                          try {
+                              startForegroundService(
+                                  Intent(this@MainActivity, AdhanService::class.java)
+                                      .putExtra("n", "آزمایشی").putExtra("snd", snd).putExtra("dua", false)
+                              )
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun stopAdhan() {
+                      runOnUiThread {
+                          try {
+                              startService(Intent(this@MainActivity, AdhanService::class.java).putExtra("stop", true))
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun isIgnoringBattery(): Boolean {
+                      return try {
+                          (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+                      } catch (e: Exception) {
+                          false
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun openBatterySettings() {
+                      runOnUiThread {
+                          try {
+                              startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                          } catch (e: Exception) {
+                              try {
+                                  startActivity(Intent(Settings.ACTION_SETTINGS))
+                              } catch (x: Exception) {
+                              }
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun canExactAlarm(): Boolean {
+                      return if (Build.VERSION.SDK_INT >= 31) {
+                          (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+                      } else {
+                          true
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun openExactAlarmSettings() {
+                      runOnUiThread {
+                          try {
+                              if (Build.VERSION.SDK_INT >= 31) {
+                                  startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName)))
+                              }
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun openNotifSettings() {
+                      runOnUiThread {
+                          try {
+                              startActivity(
+                                  Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                              )
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun share(t: String) {
+                      runOnUiThread {
+                          try {
+                              val i = Intent(Intent.ACTION_SEND)
+                              i.type = "text/plain"
+                              i.putExtra(Intent.EXTRA_TEXT, t)
+                              startActivity(Intent.createChooser(i, "اشتراک‌گذاری"))
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun speak(t: String, lang: String) {
+                      runOnUiThread { speakText(t, lang) }
+                  }
+
+                  @JavascriptInterface
+                  fun stopSpeak() {
+                      runOnUiThread {
+                          try {
+                              tts?.stop()
+                          } catch (e: Exception) {
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun scheduleClock(json: String) {
+                      AlarmClock.schedule(applicationContext, json)
+                  }
+
+                  @JavascriptInterface
+                  fun getClockAlarms(): String {
+                      return getSharedPreferences("p", Context.MODE_PRIVATE).getString("alarmjson", "[]") ?: "[]"
+                  }
+
+                  @JavascriptInterface
+                  fun deleteFile(name: String) {
+                      File(File(filesDir, "media"), name).delete()
+                  }
+              }
+          }
+          NADA_EOF
+          cat > "$P/app/src/main/java/com/hashem/nadaehaq/Notifier.kt" <<'NADA_EOF'
+          package com.hashem.nadaehaq
+
+          import android.app.AlarmManager
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.drawable.Icon
+          import android.media.AudioAttributes
+          import android.media.RingtoneManager
+          import android.net.Uri
+          import android.os.Build
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.util.Calendar
+
+          object Notifier {
+              const val CH_STATUS = "status"
+              const val CH_AZAN = "azan"
+              const val CH_ALARM = "alarm"
+              const val CH_REMIND = "remind"
+              const val CH_PLAY = "play"
+
+              fun channels(c: Context) {
+                  val nm = c.getSystemService(NotificationManager::class.java)
+                  nm.createNotificationChannel(
+                      NotificationChannel(CH_STATUS, "وضعیت و اوقات نماز", NotificationManager.IMPORTANCE_LOW)
+                  )
+                  val ch = NotificationChannel(CH_AZAN, "اذان و اوقات نماز", NotificationManager.IMPORTANCE_HIGH)
+                  val id = c.resources.getIdentifier("azan", "raw", c.packageName)
+                  if (id != 0) {
+                      val attrs = AudioAttributes.Builder()
+                          .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                          .build()
+                      ch.setSound(Uri.parse("android.resource://" + c.packageName + "/" + id), attrs)
+                  }
+                  nm.createNotificationChannel(ch)
+                  val al = NotificationChannel(CH_ALARM, "آلارم", NotificationManager.IMPORTANCE_HIGH)
+                  al.setSound(
+                      RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                      AudioAttributes.Builder()
+                          .setUsage(AudioAttributes.USAGE_ALARM)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                          .build()
+                  )
+                  al.enableVibration(true)
+                  nm.createNotificationChannel(al)
+                  nm.createNotificationChannel(NotificationChannel(CH_REMIND, "یادآوری", NotificationManager.IMPORTANCE_HIGH))
+                  nm.createNotificationChannel(NotificationChannel(CH_PLAY, "پخش اذان", NotificationManager.IMPORTANCE_LOW))
+              }
+
+              fun open(c: Context): PendingIntent =
+                  PendingIntent.getActivity(
+                      c, 0, Intent(c, MainActivity::class.java),
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  )
+
+              fun status(c: Context, title: String, body: String, on: Boolean) {
+                  val nm = c.getSystemService(NotificationManager::class.java)
+                  if (!on) {
+                      nm.cancel(1)
+                      return
+                  }
+                  channels(c)
+                  val n = Notification.Builder(c, CH_STATUS)
+                      .setSmallIcon(R.drawable.ic_stat)
+                      .setContentTitle(title)
+                      .setContentText(body.substringBefore('\n'))
+                      .setStyle(Notification.BigTextStyle().bigText(body))
+                      .setOngoing(true)
+                      .setOnlyAlertOnce(true)
+                      .setContentIntent(open(c))
+                      .build()
+                  try {
+                      nm.notify(1, n)
+                  } catch (e: Exception) {
+                  }
+              }
+          }
+
+          object Alarms {
+              fun schedule(c: Context, json: String) {
+                  val sp = c.getSharedPreferences("p", Context.MODE_PRIVATE)
+                  val am = c.getSystemService(AlarmManager::class.java)
+                  val old = sp.getInt("ac", 0)
+                  for (k in 0 until old) {
+                      val pi = PendingIntent.getBroadcast(
+                          c, k, Intent(c, PrayerReceiver::class.java),
+                          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+                      )
+                      if (pi != null) {
+                          am.cancel(pi)
+                          pi.cancel()
+                      }
+                  }
+                  val arr = try {
+                      JSONArray(json)
+                  } catch (e: Exception) {
+                      JSONArray()
+                  }
+                  sp.edit().putString("alarms", json).putInt("ac", arr.length()).apply()
+                  val now = System.currentTimeMillis()
+                  for (k in 0 until arr.length()) {
+                      val e = arr.getJSONArray(k)
+                      val ms = e.getLong(0)
+                      if (ms <= now) continue
+                      val i = Intent(c, PrayerReceiver::class.java)
+                          .putExtra("n", e.getString(1))
+                          .putExtra("k", k)
+                          .putExtra("snd", e.optString(3, "azan"))
+                          .putExtra("dua", e.optBoolean(4, true))
+                      val pi = PendingIntent.getBroadcast(
+                          c, k, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                      )
+                      try {
+                          if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+                              am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+                          } else {
+                              am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notifier.open(c)), pi)
+                          }
+                      } catch (ex: SecurityException) {
+                          am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notifier.open(c)), pi)
+                      }
+                  }
+              }
+          }
+
+          class PrayerReceiver : BroadcastReceiver() {
+              override fun onReceive(c: Context, i: Intent) {
+                  val name = i.getStringExtra("n") ?: return
+                  val si = Intent(c, AdhanService::class.java)
+                      .putExtra("n", name)
+                      .putExtra("snd", i.getStringExtra("snd") ?: "azan")
+                      .putExtra("dua", i.getBooleanExtra("dua", true))
+                  try {
+                      c.startForegroundService(si)
+                  } catch (e: Exception) {
+                      Notifier.channels(c)
+                      val n = Notification.Builder(c, Notifier.CH_AZAN)
+                          .setSmallIcon(R.drawable.ic_stat)
+                          .setContentTitle("ندای حق")
+                          .setContentText("وقت نماز $name فرا رسید")
+                          .setAutoCancel(true)
+                          .setContentIntent(Notifier.open(c))
+                          .build()
+                      try {
+                          c.getSystemService(NotificationManager::class.java).notify(100 + (i.getIntExtra("k", 0) % 900), n)
+                      } catch (x: Exception) {
+                      }
+                  }
+              }
+          }
+
+          class BootReceiver : BroadcastReceiver() {
+              override fun onReceive(c: Context, i: Intent) {
+                  val json = c.getSharedPreferences("p", Context.MODE_PRIVATE).getString("alarms", "[]") ?: "[]"
+                  Alarms.schedule(c, json)
+                  AlarmClock.schedule(c, c.getSharedPreferences("p", Context.MODE_PRIVATE).getString("alarmjson", "[]") ?: "[]")
+              }
+          }
+
+          object AlarmClock {
+              fun next(o: JSONObject): Long? {
+                  if (o.has("at")) {
+                      val t = o.getLong("at")
+                      return if (t > System.currentTimeMillis()) t else null
+                  }
+                  val h = o.getInt("h")
+                  val m = o.getInt("m")
+                  val days = o.optJSONArray("days")
+                  val now = System.currentTimeMillis()
+                  for (d in 0..7) {
+                      val c = Calendar.getInstance()
+                      c.add(Calendar.DAY_OF_YEAR, d)
+                      c.set(Calendar.HOUR_OF_DAY, h)
+                      c.set(Calendar.MINUTE, m)
+                      c.set(Calendar.SECOND, 0)
+                      c.set(Calendar.MILLISECOND, 0)
+                      if (c.timeInMillis <= now) continue
+                      if (days == null || days.length() == 0) return c.timeInMillis
+                      val dow = c.get(Calendar.DAY_OF_WEEK)
+                      for (j in 0 until days.length()) {
+                          if (days.getInt(j) == dow) return c.timeInMillis
+                      }
+                  }
+                  return null
+              }
+
+              fun schedule(c: Context, json: String) {
+                  val sp = c.getSharedPreferences("p", Context.MODE_PRIVATE)
+                  val am = c.getSystemService(AlarmManager::class.java)
+                  val old = (sp.getString("alids", "") ?: "").split(",").filter { it.isNotEmpty() }
+                  for (id in old) {
+                      val pi = PendingIntent.getBroadcast(
+                          c, 2000 + id.toInt(), Intent(c, AlarmReceiver::class.java),
+                          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+                      )
+                      if (pi != null) {
+                          am.cancel(pi)
+                          pi.cancel()
+                      }
+                  }
+                  val arr = try {
+                      JSONArray(json)
+                  } catch (e: Exception) {
+                      JSONArray()
+                  }
+                  sp.edit().putString("alarmjson", json).apply()
+                  val ids = ArrayList<String>()
+                  for (k in 0 until arr.length()) {
+                      val o = arr.getJSONObject(k)
+                      if (!o.optBoolean("on", true)) continue
+                      val ms = next(o) ?: continue
+                      val id = o.getInt("id")
+                      ids.add(id.toString())
+                      val i = Intent(c, AlarmReceiver::class.java)
+                          .putExtra("id", id)
+                          .putExtra("label", o.optString("label"))
+                          .putExtra("type", o.optString("type", "alarm"))
+                      val pi = PendingIntent.getBroadcast(
+                          c, 2000 + id, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                      )
+                      am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notifier.open(c)), pi)
+                  }
+                  sp.edit().putString("alids", ids.joinToString(",")).apply()
+              }
+          }
+
+          class AlarmReceiver : BroadcastReceiver() {
+              override fun onReceive(c: Context, i: Intent) {
+                  val id = i.getIntExtra("id", 0)
+                  val label = i.getStringExtra("label") ?: ""
+                  val type = i.getStringExtra("type") ?: "alarm"
+                  Notifier.channels(c)
+                  val isAlarm = type == "alarm"
+                  val stop = PendingIntent.getBroadcast(
+                      c, 5000 + id, Intent(c, AlarmActionReceiver::class.java).putExtra("id", id).putExtra("act", "stop"),
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  )
+                  val snooze = PendingIntent.getBroadcast(
+                      c, 6000 + id,
+                      Intent(c, AlarmActionReceiver::class.java).putExtra("id", id).putExtra("act", "snooze").putExtra("label", label),
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  )
+                  val b = Notification.Builder(c, if (isAlarm) Notifier.CH_ALARM else Notifier.CH_REMIND)
+                      .setSmallIcon(R.drawable.ic_stat)
+                      .setContentTitle(if (isAlarm) "آلارم" else "یادآوری")
+                      .setContentText(if (label.isEmpty()) "ندای حق" else label)
+                      .setContentIntent(Notifier.open(c))
+                      .setAutoCancel(!isAlarm)
+                  if (isAlarm) {
+                      b.setCategory(Notification.CATEGORY_ALARM)
+                      b.addAction(Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat), "توقف", stop).build())
+                      b.addAction(Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat), "چرت ۱۰ دقیقه", snooze).build())
+                  }
+                  val n = b.build()
+                  if (isAlarm) n.flags = n.flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR
+                  try {
+                      c.getSystemService(NotificationManager::class.java).notify(7000 + id, n)
+                  } catch (e: Exception) {
+                  }
+                  // one-time alarms are switched off; repeating ones are scheduled again
+                  val sp = c.getSharedPreferences("p", Context.MODE_PRIVATE)
+                  try {
+                      val arr = JSONArray(sp.getString("alarmjson", "[]") ?: "[]")
+                      for (k in 0 until arr.length()) {
+                          val o = arr.getJSONObject(k)
+                          val d = o.optJSONArray("days")
+                          if (o.getInt("id") == id && (d == null || d.length() == 0)) o.put("on", false)
+                      }
+                      AlarmClock.schedule(c, arr.toString())
+                  } catch (e: Exception) {
+                  }
+              }
+          }
+
+          class AlarmActionReceiver : BroadcastReceiver() {
+              override fun onReceive(c: Context, i: Intent) {
+                  val id = i.getIntExtra("id", 0)
+                  val nm = c.getSystemService(NotificationManager::class.java)
+                  nm.cancel(7000 + id)
+                  if (i.getStringExtra("act") == "snooze") {
+                      val am = c.getSystemService(AlarmManager::class.java)
+                      val r = Intent(c, AlarmReceiver::class.java)
+                          .putExtra("id", id)
+                          .putExtra("label", i.getStringExtra("label") ?: "")
+                          .putExtra("type", "alarm")
+                      val pi = PendingIntent.getBroadcast(
+                          c, 3000 + id, r, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                      )
+                      am.setAlarmClock(AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 10 * 60 * 1000L, Notifier.open(c)), pi)
+                  }
+              }
+          }
+          NADA_EOF
+          cat > "$P/app/src/main/java/com/hashem/nadaehaq/AdhanService.kt" <<'NADA_EOF'
+          package com.hashem.nadaehaq
+
+          import android.app.Notification
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.ServiceInfo
+          import android.graphics.drawable.Icon
+          import android.media.AudioAttributes
+          import android.media.MediaPlayer
+          import android.media.RingtoneManager
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import android.os.PowerManager
+          import android.speech.tts.TextToSpeech
+          import android.speech.tts.UtteranceProgressListener
+          import java.util.Locale
+
+          private const val DUA_TEXT = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ"
+
+          class AdhanService : Service() {
+              private var player: MediaPlayer? = null
+              private var tts: TextToSpeech? = null
+              private var wl: PowerManager.WakeLock? = null
+              private val handler = Handler(Looper.getMainLooper())
+              private var finished = false
+
+              override fun onBind(i: Intent?): IBinder? = null
+
+              override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
+                  if (i == null || i.getBooleanExtra("stop", false)) {
+                      finish()
+                      return START_NOT_STICKY
+                  }
+                  val name = i.getStringExtra("n") ?: "نماز"
+                  val snd = i.getStringExtra("snd") ?: "azan"
+                  val dua = i.getBooleanExtra("dua", true)
+                  Notifier.channels(this)
+                  val stop = PendingIntent.getService(
+                      this, 9, Intent(this, AdhanService::class.java).putExtra("stop", true),
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  )
+                  val n = Notification.Builder(this, Notifier.CH_PLAY)
+                      .setSmallIcon(R.drawable.ic_stat)
+                      .setContentTitle("اذان " + name)
+                      .setContentText("در حال پخش اذان")
+                      .setContentIntent(Notifier.open(this))
+                      .setOngoing(true)
+                      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "توقف اذان", stop).build())
+                      .build()
+                  try {
+                      if (Build.VERSION.SDK_INT >= 29) {
+                          startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                      } else {
+                          startForeground(77, n)
+                      }
+                  } catch (e: Exception) {
+                  }
+                  finished = false
+                  releasePlayers()
+                  try {
+                      val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                      wl?.let { if (it.isHeld) it.release() }
+                      wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nadaehaq:adhan")
+                      wl?.acquire(6 * 60 * 1000L)
+                  } catch (e: Exception) {
+                  }
+                  handler.removeCallbacksAndMessages(null)
+                  handler.postDelayed({ finish() }, 8 * 60 * 1000L)
+                  val rid = resources.getIdentifier(snd, "raw", packageName)
+                  val use = if (rid != 0) rid else resources.getIdentifier("azan", "raw", packageName)
+                  if (use != 0) {
+                      playRaw(use) { if (dua) playDua() else finish() }
+                  } else {
+                      playDefault { if (dua) playDua() else finish() }
+                  }
+                  return START_NOT_STICKY
+              }
+
+              private fun alarmAttrs(type: Int): AudioAttributes =
+                  AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(type).build()
+
+              private fun playRaw(rid: Int, done: () -> Unit) {
+                  try {
+                      val afd = resources.openRawResourceFd(rid)
+                      val mp = MediaPlayer()
+                      mp.setAudioAttributes(alarmAttrs(AudioAttributes.CONTENT_TYPE_MUSIC))
+                      mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                      afd.close()
+                      mp.prepare()
+                      mp.setOnCompletionListener { m ->
+                          m.release()
+                          if (player === m) player = null
+                          done()
+                      }
+                      mp.setOnErrorListener { m, _, _ ->
+                          m.release()
+                          if (player === m) player = null
+                          done()
+                          true
+                      }
+                      player = mp
+                      mp.start()
+                  } catch (e: Exception) {
+                      done()
+                  }
+              }
+
+              private fun playDefault(done: () -> Unit) {
+                  try {
+                      val mp = MediaPlayer()
+                      mp.setAudioAttributes(alarmAttrs(AudioAttributes.CONTENT_TYPE_SONIFICATION))
+                      mp.setDataSource(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                      mp.prepare()
+                      mp.setOnCompletionListener { m ->
+                          m.release()
+                          if (player === m) player = null
+                          done()
+                      }
+                      mp.setOnErrorListener { m, _, _ ->
+                          m.release()
+                          if (player === m) player = null
+                          done()
+                          true
+                      }
+                      player = mp
+                      mp.start()
+                  } catch (e: Exception) {
+                      done()
+                  }
+              }
+
+              private fun playDua() {
+                  if (finished) return
+                  val rid = resources.getIdentifier("dua", "raw", packageName)
+                  if (rid != 0) {
+                      playRaw(rid) { finish() }
+                      return
+                  }
+                  try {
+                      tts = TextToSpeech(this) { st ->
+                          val t = tts
+                          if (!finished && st == TextToSpeech.SUCCESS && t != null) {
+                              val r = t.setLanguage(Locale("ar"))
+                              if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                  finish()
+                              } else {
+                                  t.setAudioAttributes(alarmAttrs(AudioAttributes.CONTENT_TYPE_SPEECH))
+                                  t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                      override fun onStart(utteranceId: String?) {}
+                                      override fun onDone(utteranceId: String?) {
+                                          handler.post { finish() }
+                                      }
+
+                                      @Deprecated("Deprecated in Java")
+                                      override fun onError(utteranceId: String?) {
+                                          handler.post { finish() }
+                                      }
+                                  })
+                                  t.speak(DUA_TEXT, TextToSpeech.QUEUE_FLUSH, null, "dua")
+                              }
+                          } else {
+                              finish()
+                          }
+                      }
+                  } catch (e: Exception) {
+                      finish()
+                  }
+              }
+
+              private fun releasePlayers() {
+                  try {
+                      player?.stop()
+                  } catch (e: Exception) {
+                  }
+                  try {
+                      player?.release()
+                  } catch (e: Exception) {
+                  }
+                  player = null
+                  try {
+                      tts?.stop()
+                      tts?.shutdown()
+                  } catch (e: Exception) {
+                  }
+                  tts = null
+              }
+
+              @Suppress("DEPRECATION")
+              private fun finish() {
+                  if (finished) return
+                  finished = true
+                  handler.removeCallbacksAndMessages(null)
+                  releasePlayers()
+                  try {
+                      wl?.let { if (it.isHeld) it.release() }
+                  } catch (e: Exception) {
+                  }
+                  try {
+                      stopForeground(true)
+                  } catch (e: Exception) {
+                  }
+                  stopSelf()
+              }
+
+              override fun onDestroy() {
+                  releasePlayers()
+                  try {
+                      wl?.let { if (it.isHeld) it.release() }
+                  } catch (e: Exception) {
+                  }
+                  super.onDestroy()
+              }
+          }
+          NADA_EOF
+      - name: Add web app (HTML)
+        run: |
+          set -e
+          echo "Files in repository:"
+          ls -la
+          H=$(ls -S -- *.html 2>/dev/null | head -n 1)
+          if [ -z "$H" ]; then
+            echo "ERROR: no .html file found. Upload code.html to the main page of the repository."
+            exit 1
+          fi
+          echo "Using app file: $H"
+          cp -- "$H" NadaEHaq/app/src/main/assets/www/index.html
+          shopt -s nullglob nocaseglob
+          mkdir -p NadaEHaq/app/src/main/res/raw
+          for f in azan*.mp3 dua*.mp3; do
+            n=$(echo "$f" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9_.]/_/g')
+            cp -- "$f" "NadaEHaq/app/src/main/res/raw/$n"
+            echo "Added audio: $n"
+          done
+          rmdir NadaEHaq/app/src/main/res/raw 2>/dev/null || true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
+      - name: Build debug APK
+        working-directory: NadaEHaq
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NadaEHaq-APK
+          path: NadaEHaq/app/build/outputs/apk/debug/*.apk
